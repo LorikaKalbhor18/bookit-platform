@@ -82,7 +82,7 @@ sequenceDiagram
     alt success
         P->>K: payment.completed
         K->>B: payment.completed
-        B->>B: CONFIRMED, seats booked (optimistic lock)
+        B->>B: CONFIRMED, insert seat_reservations (unique key)
         B->>K: booking.confirmed
     else failure
         P->>K: payment.failed
@@ -99,7 +99,7 @@ sequenceDiagram
 
 | Problem | Decision | Why |
 |---------|----------|-----|
-| Two users grab the same seat | Redis `SET NX` with TTL for holds + `@Version` optimistic lock on final confirmation | Fast, auto-expiring holds; DB is the final guard against double booking |
+| Two users grab the same seat | Redis `SET NX` with TTL for holds + unique key on `seat_reservations(show_id, seat_id)` at confirmation; `@Version` on bookings for status changes | Fast, auto-expiring holds; DB is the final guard against double booking (see [database.md](database.md)) |
 | Distributed transaction across Booking & Payment | Choreography saga with compensating action (release seats, cancel booking) | No 2PC; services stay independent |
 | Event lost if service crashes after DB commit | Transactional outbox in Booking | DB write and event publish become atomic |
 | Same event delivered twice | Idempotent consumers (processed-event table) | Kafka is at-least-once |
