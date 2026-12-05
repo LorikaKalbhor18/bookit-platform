@@ -1,0 +1,322 @@
+openapi: 3.0.3
+info:
+  title: BookIt Event Service
+  version: 0.1.0
+  description: Venues, events, shows and seat layouts.
+servers:
+  - url: http://localhost:8080/api
+    description: Through the API gateway
+tags:
+  - name: browse
+    description: Public read APIs
+  - name: admin
+    description: Requires role ADMIN
+paths:
+  /events:
+    get:
+      tags: [browse]
+      summary: List upcoming events (US-05, US-06)
+      security: []
+      parameters:
+        - { name: city, in: query, schema: { type: string } }
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/Category' } }
+        - { name: date, in: query, description: Shows on this date, schema: { type: string, format: date } }
+        - { name: q, in: query, description: Search in event name, schema: { type: string } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Page of events
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventPage' }
+    post:
+      tags: [admin]
+      summary: Create event (US-19)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /events/{eventId}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [browse]
+      summary: Event details with upcoming shows (US-07)
+      security: []
+      responses:
+        '200':
+          description: Event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventDetails' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [admin]
+      summary: Update event (US-19)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventRequest' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /events/{eventId}/shows:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [admin]
+      summary: Schedule a show and generate its seat layout (US-20)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShowRequest' }
+      responses:
+        '201':
+          description: Show created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Show' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /shows/{showId}:
+    parameters:
+      - $ref: '#/components/parameters/ShowId'
+    get:
+      tags: [browse]
+      summary: Show details
+      security: []
+      responses:
+        '200':
+          description: Show
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Show' }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [admin]
+      summary: Cancel a show (US-21)
+      responses:
+        '204': { description: Cancelled }
+        '409':
+          description: Show has confirmed bookings
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /shows/{showId}/seats:
+    parameters:
+      - $ref: '#/components/parameters/ShowId'
+    get:
+      tags: [browse]
+      summary: Seat layout with prices (US-08). Status comes from the Booking service.
+      security: []
+      responses:
+        '200':
+          description: Seat layout
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SeatLayout' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /venues:
+    get:
+      tags: [admin]
+      summary: List venues
+      parameters:
+        - { name: city, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Venues
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Venue' }
+    post:
+      tags: [admin]
+      summary: Create venue (US-18)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VenueRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venue' }
+        '400': { $ref: '#/components/responses/Problem' }
+  /venues/{venueId}:
+    parameters:
+      - { name: venueId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [admin]
+      summary: Update venue (US-18)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VenueRequest' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Venue' }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [admin]
+      summary: Delete venue (US-18)
+      responses:
+        '204': { description: Deleted }
+        '409':
+          description: Venue has shows
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    EventId: { name: eventId, in: path, required: true, schema: { type: string, format: uuid } }
+    ShowId: { name: showId, in: path, required: true, schema: { type: string, format: uuid } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+    Size: { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+  schemas:
+    Category:
+      type: string
+      enum: [MOVIE, CONCERT, COMEDY, SPORTS, THEATRE]
+    SeatCategory:
+      type: string
+      enum: [SILVER, GOLD, PLATINUM]
+    Money:
+      type: object
+      properties:
+        amount: { type: number, format: decimal, example: 450.00 }
+        currency: { type: string, example: INR }
+    VenueRequest:
+      type: object
+      required: [name, city, address]
+      properties:
+        name: { type: string, maxLength: 150 }
+        city: { type: string, maxLength: 100 }
+        address: { type: string, maxLength: 300 }
+    Venue:
+      allOf:
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+        - $ref: '#/components/schemas/VenueRequest'
+    EventRequest:
+      type: object
+      required: [name, category, durationMinutes]
+      properties:
+        name: { type: string, maxLength: 200 }
+        description: { type: string, maxLength: 4000 }
+        category: { $ref: '#/components/schemas/Category' }
+        durationMinutes: { type: integer, minimum: 1, maximum: 600 }
+        posterUrl: { type: string, format: uri }
+    Event:
+      allOf:
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+        - $ref: '#/components/schemas/EventRequest'
+    EventPage:
+      type: object
+      properties:
+        content:
+          type: array
+          items: { $ref: '#/components/schemas/Event' }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+    EventDetails:
+      allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            shows:
+              type: array
+              items: { $ref: '#/components/schemas/Show' }
+    RowConfig:
+      type: object
+      required: [label, seatCount, category, price]
+      properties:
+        label: { type: string, pattern: '^[A-Z]{1,2}$', example: A }
+        seatCount: { type: integer, minimum: 1, maximum: 50 }
+        category: { $ref: '#/components/schemas/SeatCategory' }
+        price: { $ref: '#/components/schemas/Money' }
+    ShowRequest:
+      type: object
+      required: [venueId, startTime, rows]
+      properties:
+        venueId: { type: string, format: uuid }
+        startTime: { type: string, format: date-time }
+        rows:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/RowConfig' }
+    Show:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        eventId: { type: string, format: uuid }
+        eventName: { type: string }
+        venue: { $ref: '#/components/schemas/Venue' }
+        startTime: { type: string, format: date-time }
+        status: { type: string, enum: [SCHEDULED, CANCELLED, COMPLETED] }
+    SeatLayout:
+      type: object
+      properties:
+        showId: { type: string, format: uuid }
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              label: { type: string }
+              category: { $ref: '#/components/schemas/SeatCategory' }
+              price: { $ref: '#/components/schemas/Money' }
+              seats:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string, format: uuid }
+                    number: { type: integer }
+    Problem:
+      type: object
+      description: RFC 9457 problem details
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string }
+        timestamp: { type: string, format: date-time }
+  responses:
+    Problem:
+      description: Error
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }

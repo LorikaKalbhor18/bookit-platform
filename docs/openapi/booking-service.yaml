@@ -1,0 +1,239 @@
+openapi: 3.0.3
+info:
+  title: BookIt Booking Service
+  version: 0.1.0
+  description: Seat holds, bookings and seat availability.
+servers:
+  - url: http://localhost:8080/api/bookings
+    description: Through the API gateway
+tags:
+  - name: availability
+  - name: holds
+  - name: bookings
+paths:
+  /shows/{showId}/availability:
+    get:
+      tags: [availability]
+      summary: Seats currently held or booked for a show (US-08)
+      security: []
+      parameters:
+        - { name: showId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Availability
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Availability' }
+  /holds:
+    post:
+      tags: [holds]
+      summary: Hold 1-6 seats for 10 minutes, all-or-nothing (US-09)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HoldRequest' }
+      responses:
+        '201':
+          description: Seats held
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Hold' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '409':
+          description: One or more seats already held or booked (code SEAT_UNAVAILABLE)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422':
+          description: More than 6 seats, or show not bookable
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /holds/{holdId}:
+    delete:
+      tags: [holds]
+      summary: Release a hold (US-11)
+      parameters:
+        - { name: holdId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Released }
+        '404': { $ref: '#/components/responses/Problem' }
+  /:
+    post:
+      tags: [bookings]
+      summary: Create a booking from a hold; payment happens asynchronously (US-12, US-17)
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Client-generated UUID. Repeating a request with the same key returns the original booking.
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingRequest' }
+      responses:
+        '202':
+          description: Booking created, waiting for payment
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '404':
+          description: Hold not found or not yours
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422':
+          description: Hold expired (code HOLD_EXPIRED)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /{bookingId}:
+    get:
+      tags: [bookings]
+      summary: Booking details; the frontend polls this until CONFIRMED or CANCELLED (US-13)
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      responses:
+        '200':
+          description: Booking
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /{bookingId}/cancel:
+    post:
+      tags: [bookings]
+      summary: Cancel a confirmed booking, up to 2 hours before the show (US-16)
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422':
+          description: Too late to cancel, or booking not CONFIRMED
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /me:
+    get:
+      tags: [bookings]
+      summary: My bookings (US-15)
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/BookingStatus' } }
+        - { name: upcoming, in: query, schema: { type: boolean } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Page of bookings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingPage' }
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    BookingId: { name: bookingId, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    Money:
+      type: object
+      properties:
+        amount: { type: number, format: decimal }
+        currency: { type: string, example: INR }
+    BookingStatus:
+      type: string
+      enum: [PENDING_PAYMENT, CONFIRMED, CANCELLED, EXPIRED]
+    Availability:
+      type: object
+      properties:
+        showId: { type: string, format: uuid }
+        held:
+          type: array
+          items: { type: string, format: uuid }
+        booked:
+          type: array
+          items: { type: string, format: uuid }
+    HoldRequest:
+      type: object
+      required: [showId, seatIds]
+      properties:
+        showId: { type: string, format: uuid }
+        seatIds:
+          type: array
+          minItems: 1
+          maxItems: 6
+          uniqueItems: true
+          items: { type: string, format: uuid }
+    Hold:
+      type: object
+      properties:
+        holdId: { type: string, format: uuid }
+        showId: { type: string, format: uuid }
+        seatIds:
+          type: array
+          items: { type: string, format: uuid }
+        expiresAt: { type: string, format: date-time }
+    BookingRequest:
+      type: object
+      required: [holdId]
+      properties:
+        holdId: { type: string, format: uuid }
+    BookedSeat:
+      type: object
+      properties:
+        seatId: { type: string, format: uuid }
+        label: { type: string, example: B7 }
+        price: { $ref: '#/components/schemas/Money' }
+    Booking:
+      type: object
+      properties:
+        bookingId: { type: string, format: uuid }
+        showId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/BookingStatus' }
+        seats:
+          type: array
+          items: { $ref: '#/components/schemas/BookedSeat' }
+        total: { $ref: '#/components/schemas/Money' }
+        expiresAt:
+          type: string
+          format: date-time
+          description: Payment deadline while PENDING_PAYMENT
+        createdAt: { type: string, format: date-time }
+    BookingPage:
+      type: object
+      properties:
+        content:
+          type: array
+          items: { $ref: '#/components/schemas/Booking' }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+    Problem:
+      type: object
+      description: RFC 9457 problem details
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string, example: SEAT_UNAVAILABLE }
+        timestamp: { type: string, format: date-time }
+  responses:
+    Problem:
+      description: Error
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
