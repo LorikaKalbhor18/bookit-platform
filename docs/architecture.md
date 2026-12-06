@@ -109,7 +109,7 @@ sequenceDiagram
 
 ## 6. Tech stack
 
-- **Backend:** Java 21, Spring Boot 3, Spring Security, Spring Data JPA, Spring Cloud Gateway, Spring Kafka, Flyway, Resilience4j
+- **Backend:** Java 21, Spring Boot 4.1, Spring Cloud 2025.1, Spring Security, Spring Data JPA, Spring Cloud Gateway, Spring Kafka, Flyway, Resilience4j
 - **Data:** PostgreSQL, Redis, Apache Kafka (KRaft)
 - **Frontend:** React, TypeScript, Vite, React Router, React Query, Tailwind CSS
 - **Testing:** JUnit 5, Mockito, Testcontainers, Vitest, Playwright, k6
