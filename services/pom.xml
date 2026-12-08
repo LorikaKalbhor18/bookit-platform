@@ -26,8 +26,8 @@
 
     <modules>
         <module>common</module>
-        <!-- Added as they are built:
         <module>auth-service</module>
+        <!-- Added as they are built:
         <module>event-service</module>
         <module>gateway</module>
         <module>booking-service</module>
